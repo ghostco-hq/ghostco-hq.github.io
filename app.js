@@ -644,9 +644,7 @@ function isLive(st) { return !!st && st.state === 'active' && ageOf(st) <= FRESH
 function isStaleActive(st) { return !!st && st.state === 'active' && !isLive(st); }
 function ageText(ms) {
   if (!isFinite(ms)) return 'بلا توقيت';
-  const m = Math.floor(ms / 60000); if (m < 60) return 'قبل ' + Math.max(1, m) + ' دقيقة';
-  const h = Math.floor(m / 60); if (h < 48) return 'قبل ' + h + ' ساعة';
-  return 'قبل ' + Math.floor(h / 24) + ' يوم';
+  return agoText(ms);
 }
 const NA = 'غير متوفر';
 let STATUS_AT = null;
@@ -659,6 +657,7 @@ function agoText(ms) {
   if (m <= 10) return 'قبل ' + m + ' دقائق';
   if (m < 60) return 'قبل ' + m + ' دقيقة';
   const h = Math.round(m / 60);
+  if (h >= 48) return 'قبل ' + Math.floor(h / 24) + ' يوم';
   return h === 1 ? 'قبل ساعة' : (h === 2 ? 'قبل ساعتين' : 'قبل ' + h + ' ساعات');
 }
 function tickSub() {
