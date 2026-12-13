@@ -637,7 +637,7 @@ function fmtTime(iso) {
   try { return new Date(iso).toLocaleString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }); } catch { return '—'; }
 }
 function trunc(s, n) { s = s || ''; return s.length > n ? s.slice(0, n - 1) + '…' : s; }
-const FEED_STALE_MS = 2 * 60e3;   // a desk's activity counts only while the feed is this fresh
+const FEED_STALE_MS = 15 * 60e3;   // a desk's activity counts only while the feed is this fresh
 const FRESH_MS = FEED_STALE_MS;
 function ageOf(st) { return st && st.updated_at ? Date.now() - new Date(st.updated_at).getTime() : Infinity; }
 function isLive(st) { return !!st && st.state === 'active' && ageOf(st) <= FRESH_MS; }   // 'active' only counts while the timestamp is fresh
