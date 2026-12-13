@@ -745,6 +745,8 @@ function applyStatus(data) {
   const fileAt = seen(data.updated_at);
   STATUS_AT = Number.isFinite(fileAt) ? fileAt : (Number.isFinite(desksAt) ? desksAt : null);
   tickSub();
+  // a card that is open follows the feed instead of freezing on the state it opened with
+  if (typeof curSheetKey === 'string' && curSheetKey && sheet && !sheet.classList.contains('hidden')) openSheet(curSheetKey);
 }
 /* results feed: whole rows only, two at a time, paged (the old continuous scroll cut rows in half) */
 let feedPage = 0;
