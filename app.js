@@ -223,7 +223,7 @@ function tagTexture() {
   x.fillStyle = 'rgba(34,197,94,.94)';
   if (x.roundRect) { x.beginPath(); x.roundRect(8, 10, 240, 76, 26); x.fill(); }
   else { x.fillRect(8, 10, 240, 76); }
-  x.fillStyle = '#05240f'; x.font = '700 50px Tajawal, Arial, sans-serif';
+  x.fillStyle = '#05240f'; x.font = '700 58px Tajawal, Arial, sans-serif';
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('نشط', 128, 49);
   _tagTex = new THREE.CanvasTexture(c); _tagTex.colorSpace = THREE.SRGBColorSpace;
   return _tagTex;
@@ -318,7 +318,7 @@ function deskUnit(parent, a) {
   hit.position.set(0, 3.7, 1.2); hit.userData.key = a.key; hit.visible = false; g.add(hit); hitMeshes.push(hit);
   rig.anchor = new THREE.Object3D(); rig.anchor.position.set(0, a.empty ? 6.4 : 9.2, 3.0); g.add(rig.anchor);
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture(), transparent: true, depthWrite: false }));
-  tag.scale.set(7.4, 2.8, 1); tag.position.set(0, 10.7, 3.0); tag.visible = false; g.add(tag); rig.tag = tag;
+  tag.scale.set(9, 3.4, 1); tag.position.set(0, 10.9, 3.0); tag.visible = false; g.add(tag); rig.tag = tag;
   return rig;
 }
 
@@ -589,7 +589,7 @@ controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 let curCo = 0;
 function fitDistance() {
   const asp = Math.max(.3, wrap.clientWidth / Math.max(1, wrap.clientHeight));
-  return asp < 1 ? Math.min(150, 62 / asp) : 74;
+  return asp < 1 ? Math.min(180, 86 / asp) : 74;
 }
 function placeCamera(co, az, pol, dist) {
   const tx = 0;
@@ -884,7 +884,7 @@ function frame() {
   for (const rig of Object.values(rigs)) {
     const on = rig.active;
     if (rig.glow) rig.glow.material.opacity += ((on ? .22 : 0) - rig.glow.material.opacity) * .08;
-    if (rig.tag) { rig.tag.visible = on; if (on) rig.tag.position.y = 10.7 + Math.sin(t * 2.4) * .22; }
+    if (rig.tag) { rig.tag.visible = on; if (on) rig.tag.position.y = 10.9 + Math.sin(t * 2.4) * .22; }
     if (rig.body) {
       rig.body.position.y = on ? Math.sin(t * 3.6 + rig.a.x) * .035 : Math.sin(t * 1.6 + rig.a.x) * .018;
       rig.head.rotation.y = on ? Math.sin(t * .9 + rig.a.z) * .12 : Math.sin(t * .5 + rig.a.z) * .25;
