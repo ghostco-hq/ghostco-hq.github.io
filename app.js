@@ -214,7 +214,20 @@ function drawScreen(sc, t) {
 const BLOB_GEO = new THREE.PlaneGeometry(1, 1);
 const BLOB_MAT = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, map: canvasTex(64, 64, (ctx, w, h) => { const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 31); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.6, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }).t });
 
-const rigs = {};   // key -> { active, arms:[], head, body, glow, plateAnchor }
+const rigs = {};   // key -> { active, arms:[], head, body, glow, tag, plateAnchor }
+let _tagTex = null;
+function tagTexture() {
+  if (_tagTex) return _tagTex;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(34,197,94,.94)';
+  if (x.roundRect) { x.beginPath(); x.roundRect(8, 10, 240, 76, 26); x.fill(); }
+  else { x.fillRect(8, 10, 240, 76); }
+  x.fillStyle = '#05240f'; x.font = '700 50px Tajawal, Arial, sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('نشط', 128, 49);
+  _tagTex = new THREE.CanvasTexture(c); _tagTex.colorSpace = THREE.SRGBColorSpace;
+  return _tagTex;
+}
 const hitMeshes = [];
 
 function deskUnit(parent, a) {
@@ -304,6 +317,8 @@ function deskUnit(parent, a) {
   const hit = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 7.5, D + 5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   hit.position.set(0, 3.7, 1.2); hit.userData.key = a.key; hit.visible = false; g.add(hit); hitMeshes.push(hit);
   rig.anchor = new THREE.Object3D(); rig.anchor.position.set(0, a.empty ? 6.4 : 9.2, 3.0); g.add(rig.anchor);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture(), transparent: true, depthWrite: false }));
+  tag.scale.set(7.4, 2.8, 1); tag.position.set(0, 10.7, 3.0); tag.visible = false; g.add(tag); rig.tag = tag;
   return rig;
 }
 
@@ -622,7 +637,8 @@ function fmtTime(iso) {
   try { return new Date(iso).toLocaleString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }); } catch { return '—'; }
 }
 function trunc(s, n) { s = s || ''; return s.length > n ? s.slice(0, n - 1) + '…' : s; }
-const FRESH_MS = 3 * 3600e3;
+const FEED_STALE_MS = 2 * 60e3;   // a desk's activity counts only while the feed is this fresh
+const FRESH_MS = FEED_STALE_MS;
 function ageOf(st) { return st && st.updated_at ? Date.now() - new Date(st.updated_at).getTime() : Infinity; }
 function isLive(st) { return !!st && st.state === 'active' && ageOf(st) <= FRESH_MS; }   // 'active' only counts while the timestamp is fresh
 function isStaleActive(st) { return !!st && st.state === 'active' && !isLive(st); }
@@ -633,6 +649,29 @@ function ageText(ms) {
   return 'قبل ' + Math.floor(h / 24) + ' يوم';
 }
 const NA = 'غير متوفر';
+let STATUS_AT = null;
+function agoText(ms) {
+  const sec = Math.round(ms / 1000);
+  if (sec < 60) return 'قبل ' + Math.max(1, sec) + ' ثانية';
+  const m = Math.round(ms / 60000);
+  if (m === 1) return 'قبل دقيقة';
+  if (m === 2) return 'قبل دقيقتين';
+  if (m <= 10) return 'قبل ' + m + ' دقائق';
+  if (m < 60) return 'قبل ' + m + ' دقيقة';
+  const h = Math.round(m / 60);
+  return h === 1 ? 'قبل ساعة' : (h === 2 ? 'قبل ساعتين' : 'قبل ' + h + ' ساعات');
+}
+function tickSub() {
+  const el = document.getElementById('hud-sub'); if (!el) return;
+  const parts = [];
+  if (STATUS_AT === null) parts.push('لا يوجد تقرير من المكاتب بعد');
+  else {
+    const age = Date.now() - STATUS_AT;
+    parts.push(age > FEED_STALE_MS ? 'التغذية متوقفة — آخر تحديث ' + agoText(age) : 'آخر تحديث ' + agoText(age));
+  }
+  if (LIVE.state !== 'ok') parts.push('بيانات المنصات غير متوفرة');
+  el.textContent = parts.join(' · ');
+}
 function ageIso(iso) { return iso ? Date.now() - new Date(iso).getTime() : Infinity; }
 function liveVal(obj, f) {   // a number is only a number if it is finite; { value, read_at } carries its own read time
   if (!obj) return { v: null, at: null };
@@ -701,24 +740,11 @@ function applyStatus(data) {
     const ms = typeof iso === 'string' ? Date.parse(iso) : NaN;
     return Number.isFinite(ms) && ms <= now ? ms : -Infinity;
   };
-  const deskTimes = Object.keys(AGENTS).filter(key => key !== 'publishing')
-    .map(key => seen(data.agents?.[key]?.updated_at));
+  const deskTimes = Object.keys(AGENTS).map(key => seen(data.agents?.[key]?.updated_at));
   const desksAt = Math.max(...deskTimes);
-  const publishedAt = LIVE.state === 'ok' ? Math.max(
-    ...Object.values(LIVE.by).map(p => seen(p.read_at)),
-    seen(effAgent('publishing', data).updated_at)
-  ) : -Infinity;
-  const newest = Math.max(desksAt, publishedAt);
-  const scope = desksAt > publishedAt ? 'المكاتب' : 'النشر والمنصات';
-  const formatHeaderTime = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
-    timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
-  });
-  const latest = Number.isFinite(newest)
-    ? `آخر سجل ${scope}: ${formatHeaderTime.format(newest)}`
-    : 'لا يوجد سجل مؤكّد';
-  const deskState = deskTimes.some(at => now - at > FRESH_MS) ? 'المكاتب: غير مؤكدة' : '';
-  const platformState = !Number.isFinite(publishedAt) ? 'بيانات المنصات غير متوفرة' : '';
-  document.getElementById('hud-sub').textContent = [latest, deskState, platformState].filter(Boolean).join(' · ');
+  const fileAt = seen(data.updated_at);
+  STATUS_AT = Number.isFinite(fileAt) ? fileAt : (Number.isFinite(desksAt) ? desksAt : null);
+  tickSub();
 }
 /* results feed: whole rows only, two at a time, paged (the old continuous scroll cut rows in half) */
 let feedPage = 0;
@@ -736,6 +762,13 @@ setInterval(() => {
 }, 4200);
 async function poll() {
   pollLive();
+  try {
+    const r = await fetch('status.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    applyStatus(await r.json());
+  } catch (e) {
+    // keep the last known data; its own timestamp makes the page say the feed is stale
+  }
 }
 
 /* ---------- bottom sheet ---------- */
@@ -752,10 +785,10 @@ function openSheet(key) {
   document.getElementById('sheet-key').textContent = a.en;
   const nodata = !st.updated_at && !st.last_output && !on;
   const pill = document.getElementById('sheet-state');
-  pill.textContent = nodata ? '◌ ' + NA : (on ? '● يعمل الآن' : (st.nolive ? '◌ ' + NA : (stale ? '◌ بيانات قديمة' : '○ خامل')));
+  pill.textContent = nodata ? '◌ ' + NA : (on ? '● نشط' : (st.nolive ? '◌ ' + NA : (stale ? '◌ بيانات قديمة' : '○ خامل')));
   pill.className = 'state-pill ' + (on ? 'on' : (stale ? 'stale' : 'off'));
   // privacy: the public page shows only the state of the work, never the task text
-  document.getElementById('sheet-task').textContent = nodata ? NA : (st.nolive ? NA : (on ? 'شغّال' : (st.state === 'done' ? 'خلص' : 'واقف')));
+  document.getElementById('sheet-task').textContent = nodata ? NA : (st.nolive ? NA : (st.task || (on ? 'نشط' : (st.state === 'done' ? 'خلص' : 'خامل'))));
   document.getElementById('sheet-output').textContent = st.last_output || NA;
   document.getElementById('sheet-updated').textContent = st.updated_at ? fmtTime(st.updated_at) + ' · ' + ageText(ageOf(st)) + (stale ? ' (الحالة المسجلة: نشط، لم تُحدَّث)' : '') : NA;
   const sch = st.scheduled;
@@ -849,7 +882,8 @@ function frame() {
   const moved = controls.update() || !!tween || platesDirty;
   for (const rig of Object.values(rigs)) {
     const on = rig.active;
-    if (rig.glow) rig.glow.material.opacity += ((on ? .16 : 0) - rig.glow.material.opacity) * .08;
+    if (rig.glow) rig.glow.material.opacity += ((on ? .22 : 0) - rig.glow.material.opacity) * .08;
+    if (rig.tag) { rig.tag.visible = on; if (on) rig.tag.position.y = 10.7 + Math.sin(t * 2.4) * .22; }
     if (rig.body) {
       rig.body.position.y = on ? Math.sin(t * 3.6 + rig.a.x) * .035 : Math.sin(t * 1.6 + rig.a.x) * .018;
       rig.head.rotation.y = on ? Math.sin(t * .9 + rig.a.z) * .12 : Math.sin(t * .5 + rig.a.z) * .25;
@@ -876,6 +910,8 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redr
 applyStatus(FALLBACK_STATUS);
 poll();
 setInterval(poll, 15000);
+let tickN = 0;
+setInterval(() => { tickSub(); if (++tickN % 5 === 0) applyStatus(STATUS); }, 1000);
 tickClock(); setInterval(tickClock, 1000);
 frame();
 
