@@ -553,7 +553,7 @@ function layoutPlates() {
     rig.anchor.getWorldPosition(_v);
     const dist = camera.position.distanceTo(_v);
     _v.project(camera);
-    const visible = _v.z < 1 && _v.x > -1.15 && _v.x < 1.15 && _v.y > -1.15 && _v.y < 1.15 && dist < 95;
+    const visible = _v.z < 1 && _v.x > -1.15 && _v.x < 1.15 && _v.y > -1.15 && _v.y < 1.15 && dist < 135;
     const dsp = visible ? '' : 'none'; if (el.style.display !== dsp) el.style.display = dsp;
     if (!visible) continue;
     const sx = (_v.x * .5 + .5) * rect.width, sy = (-_v.y * .5 + .5) * rect.height;
